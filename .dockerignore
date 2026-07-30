@@ -1,0 +1,10 @@
+.env
+.env.*
+!.env.example
+.git
+.agents
+.codex
+node_modules
+coverage
+*.log
+pics
