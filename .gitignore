@@ -5,3 +5,8 @@ node_modules
 *.log
 .DS_Store
 coverage
+tsconfig.tsbuildinfo
+.claude/
+.agents/
+AGENTS.md 
+DESIGE-supabase.md

@@ -1,0 +1,558 @@
+:root {
+  --primary: #3ecf8e;
+  --primary-deep: #24b47e;
+  --ink: #171717;
+  --ink-muted: #6b6b6b;
+  --ink-faint: #9a9a9a;
+  --canvas: #ffffff;
+  --canvas-soft: #fafafa;
+  --canvas-raised: #ffffff;
+  --hairline: #dfdfdf;
+  --hairline-cool: #ededed;
+  --danger: #b42318;
+  --danger-bg: #fff3f1;
+  --success: #067647;
+  --success-bg: #ecfdf3;
+  --focus-ring: rgb(36 180 126 / 0.32);
+  --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+}
+
+:root[data-theme="dark"] {
+  --ink: #f4f4f4;
+  --ink-muted: #a0a0a0;
+  --ink-faint: #7a7a7a;
+  --canvas: #171717;
+  --canvas-soft: #1c1c1c;
+  --canvas-raised: #202020;
+  --hairline: #3a3a3a;
+  --hairline-cool: #2e2e2e;
+  --danger: #ffb4a8;
+  --danger-bg: #351a18;
+  --success: #7ee2ae;
+  --success-bg: #143226;
+  --focus-ring: rgb(62 207 142 / 0.4);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--canvas);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2 {
+  font-weight: 560;
+  letter-spacing: -0.02em;
+  margin: 0;
+}
+
+button,
+input {
+  font: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--primary-deep);
+  outline-offset: 2px;
+}
+
+/* ---------- Ledger primitives: the mono caption and the dotted rule ---------- */
+
+.meta {
+  color: var(--ink-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.09em;
+  margin: 0;
+  text-transform: uppercase;
+}
+
+.rule {
+  border: 0;
+  border-top: 1px dashed var(--hairline);
+  margin: 0;
+}
+
+.num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Controls ---------- */
+
+.primary-button,
+.secondary-button {
+  align-items: center;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 14px;
+  font-weight: 560;
+  gap: 8px;
+  justify-content: center;
+  min-height: 38px;
+  padding: 0 16px;
+  text-decoration: none;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.primary-button {
+  background: var(--primary);
+  color: #171717;
+}
+
+.primary-button:hover:not(:disabled) {
+  background: var(--primary-deep);
+}
+
+.secondary-button {
+  background: var(--canvas-raised);
+  border-color: var(--hairline);
+  color: var(--ink);
+}
+
+.secondary-button:hover:not(:disabled) {
+  background: var(--canvas-soft);
+}
+
+.primary-button:disabled,
+.secondary-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+input[type="text"],
+input[type="password"] {
+  background: var(--canvas-raised);
+  border: 1px solid var(--hairline);
+  border-radius: 6px;
+  color: var(--ink);
+  min-height: 40px;
+  padding: 8px 12px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  width: 100%;
+}
+
+input[type="text"]:focus,
+input[type="password"]:focus {
+  border-color: var(--primary-deep);
+  box-shadow: 0 0 0 3px var(--focus-ring);
+  outline: none;
+}
+
+.theme-toggle {
+  align-items: center;
+  background: transparent;
+  border: 1px solid var(--hairline);
+  border-radius: 6px;
+  color: var(--ink);
+  cursor: pointer;
+  display: inline-flex;
+  height: 34px;
+  justify-content: center;
+  padding: 0;
+  transition: background-color 0.15s ease;
+  width: 34px;
+}
+
+.theme-toggle:hover {
+  background: var(--canvas-soft);
+}
+
+/* ---------- Sign in ---------- */
+
+.auth-shell {
+  align-items: center;
+  background-color: var(--canvas);
+  /* The wash keeps the photo quiet enough for the card to stay legible. */
+  background-image: linear-gradient(rgb(255 255 255 / 0.72), rgb(255 255 255 / 0.86)),
+    url("/receipt-background.jpg");
+  background-position: center;
+  background-size: cover;
+  display: flex;
+  justify-content: center;
+  min-height: 100vh;
+  padding: 32px 24px;
+}
+
+:root[data-theme="dark"] .auth-shell {
+  background-image: linear-gradient(rgb(20 20 20 / 0.82), rgb(20 20 20 / 0.9)),
+    url("/receipt-background.jpg");
+}
+
+.auth-card {
+  animation: card-in 0.32s ease-out both;
+  background: var(--canvas-raised);
+  border: 1px solid var(--hairline-cool);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.08);
+  width: min(100%, 400px);
+}
+
+:root[data-theme="dark"] .auth-card {
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.4);
+}
+
+@keyframes card-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+.auth-head {
+  align-items: center;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 18px 28px;
+}
+
+.brand-lockup {
+  align-items: center;
+  display: flex;
+  font-size: 14px;
+  font-weight: 600;
+  gap: 9px;
+  letter-spacing: -0.01em;
+}
+
+.brand-mark {
+  background: var(--primary);
+  border-radius: 4px;
+  display: inline-block;
+  flex: none;
+  height: 16px;
+  width: 16px;
+}
+
+.auth-body {
+  display: grid;
+  gap: 22px;
+  padding: 26px 28px 28px;
+}
+
+.auth-body h1 {
+  font-size: 30px;
+  line-height: 1.15;
+  margin-bottom: 6px;
+}
+
+.auth-copy {
+  color: var(--ink-muted);
+  font-size: 14px;
+  margin: 0;
+  text-align: center;
+}
+
+.auth-form {
+  display: grid;
+  gap: 16px;
+}
+
+.auth-form label {
+  display: grid;
+  gap: 7px;
+}
+
+.auth-foot {
+  align-items: center;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 14px 28px;
+}
+
+/* ---------- Feedback ---------- */
+
+.form-error,
+.form-status {
+  border-left: 2px solid currentColor;
+  font-size: 13px;
+  line-height: 1.45;
+  margin: 0;
+  padding: 8px 12px;
+}
+
+.form-error {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.form-status {
+  background: var(--success-bg);
+  color: var(--success);
+}
+
+/* ---------- App shell ---------- */
+
+.shell {
+  margin: 0 auto;
+  max-width: 1080px;
+  padding: 40px 24px 64px;
+}
+
+.topbar {
+  align-items: flex-end;
+  border-bottom: 1px dashed var(--hairline);
+  display: flex;
+  gap: 24px;
+  justify-content: space-between;
+  padding-bottom: 20px;
+}
+
+.topbar h1 {
+  font-size: 28px;
+  margin: 10px 0 4px;
+}
+
+.topbar-actions {
+  align-items: center;
+  display: flex;
+  gap: 10px;
+}
+
+.workspace {
+  align-items: start;
+  display: grid;
+  gap: 20px;
+  grid-template-columns: 320px 1fr;
+  padding-top: 24px;
+}
+
+.panel {
+  background: var(--canvas-raised);
+  border: 1px solid var(--hairline-cool);
+  border-radius: 10px;
+  /* Grid items default to min-width:auto, which would let the wide receipts
+     table push the whole page sideways on small screens. */
+  min-width: 0;
+  padding: 22px;
+}
+
+.panel h2 {
+  font-size: 17px;
+  margin: 0 0 4px;
+}
+
+.panel-copy {
+  color: var(--ink-muted);
+  font-size: 13px;
+  margin: 0;
+}
+
+/* ---------- Upload ---------- */
+
+.upload-panel {
+  display: grid;
+  gap: 16px;
+}
+
+.dropzone-group {
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+}
+
+.dropzone {
+  background: var(--canvas-soft);
+  border: 1px dashed var(--hairline);
+  border-radius: 8px;
+  cursor: pointer;
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+  padding: 26px 16px;
+  position: relative;
+  text-align: center;
+  width: 100%;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.dropzone:hover,
+.dropzone:focus-within {
+  border-color: var(--primary-deep);
+}
+
+.dropzone[data-dragging="true"] {
+  background: var(--success-bg);
+  border-color: var(--primary-deep);
+}
+
+.dropzone input {
+  height: 1px;
+  opacity: 0;
+  position: absolute;
+  width: 1px;
+}
+
+.dropzone-headline {
+  font-size: 14px;
+  font-weight: 560;
+  margin: 0;
+}
+
+.dropzone-file {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Receipts table ---------- */
+
+.table-panel {
+  padding: 22px 0 0;
+}
+
+.table-heading {
+  align-items: center;
+  display: flex;
+  gap: 16px;
+  justify-content: space-between;
+  padding: 0 22px 16px;
+}
+
+.table-totals {
+  align-items: baseline;
+  border-top: 1px dashed var(--hairline);
+  display: flex;
+  gap: 24px;
+  padding: 14px 22px;
+}
+
+.table-totals p {
+  margin: 0;
+}
+
+.table-totals span {
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+
+.table-totals strong {
+  font-size: 15px;
+  font-weight: 560;
+  margin-left: 8px;
+}
+
+.table-wrap {
+  overflow-x: auto;
+}
+
+table {
+  border-collapse: collapse;
+  font-size: 14px;
+  min-width: 560px;
+  width: 100%;
+}
+
+th,
+td {
+  padding: 11px 22px;
+  text-align: left;
+}
+
+th {
+  border-block: 1px dashed var(--hairline);
+  color: var(--ink-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+tbody td {
+  border-bottom: 1px dashed var(--hairline-cool);
+}
+
+tbody tr:hover td {
+  background: var(--canvas-soft);
+}
+
+.col-amount {
+  text-align: right;
+}
+
+.cell-muted {
+  color: var(--ink-muted);
+}
+
+.table-empty,
+.table-loading {
+  color: var(--ink-muted);
+  font-size: 14px;
+  margin: 0;
+  padding: 4px 22px 22px;
+}
+
+.skeleton-row {
+  animation: pulse 1.4s ease-in-out infinite;
+  background: var(--hairline-cool);
+  border-radius: 4px;
+  height: 12px;
+  margin: 18px 22px;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+/* ---------- Responsive ---------- */
+
+@media (max-width: 860px) {
+  .workspace {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 620px) {
+  .shell {
+    padding: 28px 16px 48px;
+  }
+
+  .topbar {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .topbar h1 {
+    font-size: 24px;
+  }
+
+  .auth-body h1 {
+    font-size: 26px;
+  }
+
+  .table-totals {
+    flex-direction: column;
+    gap: 6px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

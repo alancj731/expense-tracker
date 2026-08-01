@@ -1,18 +1,15 @@
-import { Elysia, t } from "elysia";
-import { createClient } from "@supabase/supabase-js";
 import crypto from "node:crypto";
 import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { z } from "zod";
+import { supabaseAdmin } from "./supabaseAdmin";
 
-const PORT = Number(process.env.PORT ?? 3000);
 const BUCKET =
   process.env.SUPABASE_RECEIPT_BUCKET ??
   process.env.SUPABASE_RECEIPTS_BUCKET ??
   "receipt-images";
-const WEBHOOK_SECRET = process.env.WEBHOOK_SECRET;
 const CLAUDE_EXECUTABLE = process.env.CLAUDE_EXECUTABLE ?? "claude";
 
 const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024;
@@ -22,25 +19,6 @@ const ALLOWED_MIME_TYPES = new Set([
   "image/webp",
   "application/pdf",
 ]);
-
-if (
-  !process.env.SUPABASE_URL ||
-  !process.env.SUPABASE_SERVICE_ROLE_KEY ||
-  !WEBHOOK_SECRET
-) {
-  throw new Error("Required environment variables are missing.");
-}
-
-const supabase = createClient(
-  process.env.SUPABASE_URL,
-  process.env.SUPABASE_SERVICE_ROLE_KEY,
-  {
-    auth: {
-      persistSession: false,
-      autoRefreshToken: false,
-    },
-  },
-);
 
 const receiptSchema = z.object({
   merchant_name: z.string().nullable(),
@@ -98,7 +76,7 @@ function parseJsonFromText(value: string): unknown {
   }
 }
 
-function getErrorMessage(error: unknown): string {
+export function getErrorMessage(error: unknown): string {
   if (error instanceof Error) {
     return error.message;
   }
@@ -274,121 +252,82 @@ function assertValidUpload(file: File): void {
   }
 }
 
-const app = new Elysia()
-  .post(
-    "/webhooks/receipt",
-    async ({ body, headers, set }) => {
-      let uploadedPath: string | null = null;
-      let tempPath: string | undefined;
+export async function processReceiptUpload(file: File) {
+  let uploadedPath: string | null = null;
+  let tempPath: string | undefined;
 
-      try {
-        const providedSecret = headers["x-webhook-secret"];
+  try {
+    assertValidUpload(file);
 
-        if (providedSecret !== WEBHOOK_SECRET) {
-          set.status = 401;
-          return {
-            error: "Invalid webhook secret.",
-          };
-        }
+    const id = crypto.randomUUID();
+    const extension = getExtension(file.type, file.name);
+    const currentDate = new Date();
 
-        const receipt = body.receipt;
+    uploadedPath = [
+      "receipts",
+      currentDate.getUTCFullYear(),
+      String(currentDate.getUTCMonth() + 1).padStart(2, "0"),
+      `${id}${extension}`,
+    ].join("/");
 
-        if (!(receipt instanceof File)) {
-          set.status = 400;
-          return {
-            error: 'Missing file. Use multipart field name "receipt".',
-          };
-        }
+    const buffer = Buffer.from(await file.arrayBuffer());
 
-        assertValidUpload(receipt);
+    const { error: uploadError } = await supabaseAdmin.storage
+      .from(BUCKET)
+      .upload(uploadedPath, buffer, {
+        contentType: file.type,
+        upsert: false,
+      });
 
-        const id = crypto.randomUUID();
-        const extension = getExtension(receipt.type, receipt.name);
-        const currentDate = new Date();
+    if (uploadError) {
+      throw uploadError;
+    }
 
-        uploadedPath = [
-          "receipts",
-          currentDate.getUTCFullYear(),
-          String(currentDate.getUTCMonth() + 1).padStart(2, "0"),
-          `${id}${extension}`,
-        ].join("/");
+    tempPath = await createTemporaryReceipt(buffer, file.type, file.name);
 
-        const buffer = Buffer.from(await receipt.arrayBuffer());
+    const extracted = await extractReceiptWithClaude(tempPath);
 
-        const { error: uploadError } = await supabase.storage
-          .from(BUCKET)
-          .upload(uploadedPath, buffer, {
-            contentType: receipt.type,
-            upsert: false,
-          });
+    if (extracted.total_amount !== null && extracted.total_amount < 0) {
+      throw new Error("Extracted total amount cannot be negative.");
+    }
 
-        if (uploadError) {
-          throw uploadError;
-        }
+    const receiptDate =
+      extracted.receipt_date && isValidDate(extracted.receipt_date)
+        ? extracted.receipt_date
+        : null;
 
-        tempPath = await createTemporaryReceipt(buffer, receipt.type, receipt.name);
+    const insertPayload = {
+      image_path: uploadedPath,
+      merchant_name: extracted.merchant_name,
+      receipt_date: receiptDate,
+      total_amount: extracted.total_amount,
+    };
 
-        const extracted = await extractReceiptWithClaude(tempPath);
+    const { data: savedReceipt, error: insertError } = await supabaseAdmin
+      .from("receipts")
+      .insert(insertPayload)
+      .select()
+      .single();
 
-        if (extracted.total_amount !== null && extracted.total_amount < 0) {
-          throw new Error("Extracted total amount cannot be negative.");
-        }
+    if (insertError) {
+      throw insertError;
+    }
 
-        const receiptDate =
-          extracted.receipt_date && isValidDate(extracted.receipt_date)
-            ? extracted.receipt_date
-            : null;
+    return {
+      success: true,
+      receipt: savedReceipt,
+    };
+  } catch (error) {
+    console.error("Receipt processing failed:", error);
 
-        const { data: savedReceipt, error: insertError } = await supabase
-          .from("receipts")
-          .insert({
-            image_path: uploadedPath,
-            merchant_name: extracted.merchant_name,
-            receipt_date: receiptDate,
-            total_amount: extracted.total_amount,
-          })
-          .select()
-          .single();
-
-        if (insertError) {
-          throw insertError;
-        }
-
-        set.status = 201;
-        return {
-          success: true,
-          receipt: savedReceipt,
-        };
-      } catch (error) {
-        const message = getErrorMessage(error);
-
-        console.error("Receipt processing failed:", error);
-
-        set.status = 500;
-        return {
-          success: false,
-          error: message,
-          image_saved: uploadedPath !== null,
-        };
-      } finally {
-        if (tempPath) {
-          await fs.rm(tempPath, { force: true });
-        }
-      }
-    },
-    {
-      body: t.Object({
-        receipt: t.File(),
-      }),
-    },
-  )
-  .onError(({ error, set }) => {
-    set.status = 400;
     return {
       success: false,
-      error: error instanceof Error ? error.message : String(error),
+      error: getErrorMessage(error),
+      image_saved: uploadedPath !== null,
     };
-  })
-  .listen(PORT);
-
-console.log(`Receipt webhook listening on port ${app.server?.port ?? PORT}`);
+  } finally {
+    if (tempPath) {
+      await fs.rm(tempPath, { force: true });
+    }
+  }
+}
