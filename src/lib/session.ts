@@ -4,8 +4,9 @@ import { getRequiredEnv } from "./env";
 const COOKIE_NAME = "medical_expense_session";
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7;
 
-type SessionPayload = {
-  username: string;
+export type SessionPayload = {
+  userId: string;
+  email: string;
   exp: number;
 };
 
@@ -16,11 +17,11 @@ function getSigningKey(): Buffer {
     return Buffer.from(explicitSecret, "utf8");
   }
 
-  // Without SESSION_SECRET the key is derived from the credentials, so changing
-  // the configured password also invalidates every issued cookie.
+  // Supabase Auth verifies the credentials; this key only signs the cookie that
+  // records the result, so it can be derived from the service role key.
   return crypto
     .createHash("sha256")
-    .update(`${getRequiredEnv("APP_USERNAME")}:${getRequiredEnv("APP_PASSWORD")}`)
+    .update(getRequiredEnv("SUPABASE_SERVICE_ROLE_KEY"))
     .digest();
 }
 
@@ -39,18 +40,6 @@ function safeEqual(a: string, b: string): boolean {
   return crypto.timingSafeEqual(bufferA, bufferB);
 }
 
-export function verifyCredentials(username: string, password: string): boolean {
-  const expectedUsername = getRequiredEnv("APP_USERNAME");
-  const expectedPassword = getRequiredEnv("APP_PASSWORD");
-
-  // Both comparisons always run so a wrong username and a wrong password cost
-  // the same amount of time.
-  const usernameMatches = safeEqual(username, expectedUsername);
-  const passwordMatches = safeEqual(password, expectedPassword);
-
-  return usernameMatches && passwordMatches;
-}
-
 export function verifyWebhookSecret(request: Request): boolean {
   const provided = request.headers.get("x-webhook-secret");
 
@@ -61,9 +50,10 @@ export function verifyWebhookSecret(request: Request): boolean {
   return safeEqual(provided, getRequiredEnv("WEBHOOK_SECRET"));
 }
 
-export function createSessionToken(username: string): string {
+export function createSessionToken(userId: string, email: string): string {
   const payload: SessionPayload = {
-    username,
+    userId,
+    email,
     exp: Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS,
   };
   const encoded = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
@@ -85,11 +75,11 @@ export function readSessionToken(token: string | undefined): SessionPayload | nu
   try {
     const payload = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8")) as SessionPayload;
 
-    if (typeof payload.username !== "string" || typeof payload.exp !== "number") {
+    if (typeof payload.userId !== "string" || typeof payload.email !== "string") {
       return null;
     }
 
-    if (payload.exp * 1000 < Date.now()) {
+    if (typeof payload.exp !== "number" || payload.exp * 1000 < Date.now()) {
       return null;
     }
 

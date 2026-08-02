@@ -16,8 +16,8 @@ export function AuthPage() {
 
         <div className="auth-body">
           <div>
-            <h1>Sign in</h1>
-            <p className="auth-copy">Sign in to view your ledger.</p>
+            <h1>Welcome</h1>
+            <p className="auth-copy">Sign in, or create an account with an invited email.</p>
           </div>
           <AuthForm />
         </div>
@@ -25,7 +25,7 @@ export function AuthPage() {
         <hr className="rule" />
         <footer className="auth-foot">
           <p className="meta">Private ledger</p>
-          <p className="meta">One account</p>
+          <p className="meta">Invite only</p>
         </footer>
       </section>
     </main>

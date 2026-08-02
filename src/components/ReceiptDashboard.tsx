@@ -1,6 +1,7 @@
 "use client";
 
 import { ChangeEvent, DragEvent, FormEvent, useEffect, useState } from "react";
+import { AllowedEmailsPanel } from "@/components/AllowedEmailsPanel";
 import { ThemeToggle } from "@/components/ThemeToggle";
 
 type Receipt = {
@@ -32,7 +33,8 @@ export function ReceiptDashboard() {
   const [isDragging, setIsDragging] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
-  const [username, setUsername] = useState<string | null>(null);
+  const [email, setEmail] = useState<string | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [authState, setAuthState] = useState<AuthState>("checking");
   const [isLoading, setIsLoading] = useState(true);
   const [isUploading, setIsUploading] = useState(false);
@@ -71,17 +73,20 @@ export function ReceiptDashboard() {
   }
 
   useEffect(() => {
-    async function loadUsername() {
+    async function loadUser() {
       const response = await fetch("/api/auth/me");
 
       if (!response.ok) return;
 
-      const body = (await response.json()) as { user?: { username?: string } };
-      setUsername(body.user?.username ?? null);
+      const body = (await response.json()) as {
+        user?: { email?: string; isAdmin?: boolean };
+      };
+      setEmail(body.user?.email ?? null);
+      setIsAdmin(body.user?.isAdmin ?? false);
     }
 
     void loadReceipts();
-    void loadUsername();
+    void loadUser();
   }, []);
 
   function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
@@ -143,6 +148,8 @@ export function ReceiptDashboard() {
     await fetch("/api/auth/logout", { method: "POST" });
     setAuthState("signed-out");
     setReceipts([]);
+    setEmail(null);
+    setIsAdmin(false);
   }
 
   if (authState === "checking") {
@@ -185,7 +192,12 @@ export function ReceiptDashboard() {
         <div>
           <p className="meta">Medical expense · Receipt ledger</p>
           <h1>Receipts</h1>
-          {username ? <p className="meta">Signed in as {username}</p> : null}
+          {email ? (
+            <p className="meta">
+              {email}
+              {isAdmin ? <span className="tag">admin</span> : null}
+            </p>
+          ) : null}
         </div>
         <div className="topbar-actions">
           <ThemeToggle />
@@ -330,6 +342,8 @@ export function ReceiptDashboard() {
             </>
           )}
         </section>
+
+        {isAdmin ? <AllowedEmailsPanel adminEmail={email} /> : null}
       </div>
     </main>
   );

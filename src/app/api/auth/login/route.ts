@@ -1,31 +1,51 @@
 import { jsonError } from "@/lib/auth";
-import { createSessionToken, sessionCookie, verifyCredentials } from "@/lib/session";
+import { ensureBootstrapped } from "@/lib/bootstrap";
+import { isAdminEmail, normalizeEmail } from "@/lib/env";
+import { createSessionToken, sessionCookie } from "@/lib/session";
+import { createAnonClient } from "@/lib/supabaseAdmin";
 
 export const runtime = "nodejs";
 
 export async function POST(request: Request) {
   try {
-    const body = (await request.json()) as { username?: string; password?: string };
-    const username = body.username ?? "";
+    await ensureBootstrapped();
+
+    const body = (await request.json()) as { email?: string; password?: string };
+    const email = normalizeEmail(body.email ?? "");
     const password = body.password ?? "";
 
-    if (!username || !password) {
+    if (!email || !password) {
       return Response.json(
-        { success: false, error: "Username and password are required." },
+        { success: false, error: "Email and password are required." },
         { status: 400 },
       );
     }
 
-    if (!verifyCredentials(username, password)) {
+    const { data, error } = await createAnonClient().auth.signInWithPassword({
+      email,
+      password,
+    });
+
+    if (error || !data.user) {
       return Response.json(
-        { success: false, error: "Invalid username or password." },
+        { success: false, error: "Invalid email or password." },
         { status: 401 },
       );
     }
 
+    const user = {
+      userId: data.user.id,
+      email,
+      isAdmin: isAdminEmail(email),
+    };
+
     return Response.json(
-      { success: true, user: { username } },
-      { headers: { "set-cookie": sessionCookie(createSessionToken(username), request) } },
+      { success: true, user },
+      {
+        headers: {
+          "set-cookie": sessionCookie(createSessionToken(user.userId, email), request),
+        },
+      },
     );
   } catch (error) {
     return jsonError(error);
