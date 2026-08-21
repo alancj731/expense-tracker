@@ -40,7 +40,7 @@ The port is not read from the environment — it comes from the `-p 3456` flag i
 `src/instrumentation.ts` runs `ensureBootstrapped()` before the server accepts traffic. It:
 
 1. Verifies the required environment variables. A missing one — `ADMIN_EMAIL` included — logs the reason and exits with code 1.
-2. Checks that `allowed_emails` and `receipts` exist. When `SUPABASE_DB_URL` is set, it also applies the idempotent schema so receipt ownership constraints, indexes, and RLS stay current. If a table is missing without `SUPABASE_DB_URL`, it exits and tells you to run `schema.sql` by hand.
+2. Checks that `allowed_emails`, `receipts`, and the receipt owner column exist. Only when required schema is missing does it use `SUPABASE_DB_URL` to apply `schema.sql`; normal startup does not open a direct database connection. Without `SUPABASE_DB_URL`, it exits and tells you to run `schema.sql` by hand.
 3. Creates the `ADMIN_EMAIL` account in Supabase Auth if it does not exist, and adds that address to `allowed_emails`.
 
 `ADMIN_PASSWORD` is optional and defaults to `medical_track`. It is reapplied to the admin account on every start, so `.env` stays authoritative and a restart always restores access.

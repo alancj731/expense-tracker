@@ -59,7 +59,10 @@ const SCHEMA_STATEMENTS = [
   `notify pgrst, 'reload schema'`,
 ];
 
-const REQUIRED_TABLES = ["allowed_emails", "receipts"] as const;
+const REQUIRED_TABLES = [
+  { name: "allowed_emails", columns: "id" },
+  { name: "receipts", columns: "id,uid" },
+] as const;
 
 let bootstrapPromise: Promise<void> | null = null;
 
@@ -79,10 +82,13 @@ async function missingTables(): Promise<string[]> {
   const missing: string[] = [];
 
   for (const table of REQUIRED_TABLES) {
-    const { error } = await supabaseAdmin.from(table).select("id").limit(1);
+    const { error } = await supabaseAdmin
+      .from(table.name)
+      .select(table.columns)
+      .limit(1);
 
-    if (error && isMissingTableError(error)) {
-      missing.push(table);
+    if (error && isMissingSchemaError(error)) {
+      missing.push(table.name);
       continue;
     }
 
@@ -94,9 +100,11 @@ async function missingTables(): Promise<string[]> {
   return missing;
 }
 
-// PostgREST reports an unknown table as PGRST205, and Postgres itself as 42P01.
-function isMissingTableError(error: { code?: string; message?: string }): boolean {
+// PostgREST reports an unknown column as PGRST204, an unknown table as
+// PGRST205, and Postgres itself reports an unknown relation as 42P01.
+function isMissingSchemaError(error: { code?: string; message?: string }): boolean {
   return (
+    error.code === "PGRST204" ||
     error.code === "PGRST205" ||
     error.code === "42P01" ||
     /does not exist|could not find the table/i.test(error.message ?? "")
@@ -107,7 +115,7 @@ async function ensureTables(): Promise<void> {
   const missing = await missingTables();
   const databaseUrl = process.env.SUPABASE_DB_URL;
 
-  if (missing.length === 0 && !databaseUrl) {
+  if (missing.length === 0) {
     return;
   }
 
@@ -140,8 +148,6 @@ async function ensureTables(): Promise<void> {
     await sql.end({ timeout: 5 });
   }
 
-  // The statements also apply idempotent column, constraint, index, and policy
-  // updates to existing tables whenever direct database access is configured.
   // The reload notification is asynchronous, so give PostgREST a moment before
   // the first REST query hits a stale cache.
   await new Promise((resolve) => setTimeout(resolve, 1000));
