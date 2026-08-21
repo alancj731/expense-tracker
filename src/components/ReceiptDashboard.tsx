@@ -3,7 +3,7 @@
 import { ChangeEvent, DragEvent, FormEvent, useEffect, useRef, useState } from "react";
 import { AllowedEmailsPanel } from "@/components/AllowedEmailsPanel";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import { Download, Trash2 } from "lucide-react";
+import { Download, Plus, Trash2 } from "lucide-react";
 
 type Receipt = {
   id: string;
@@ -39,7 +39,6 @@ export function ReceiptDashboard() {
   const [file, setFile] = useState<File | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [status, setStatus] = useState<string | null>(null);
   const [email, setEmail] = useState<string | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [authState, setAuthState] = useState<AuthState>("checking");
@@ -50,8 +49,25 @@ export function ReceiptDashboard() {
   const [isSaving, setIsSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<Receipt | null>(null);
+  const [isUploadDialogOpen, setIsUploadDialogOpen] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
   const deleteDialogRef = useRef<HTMLDialogElement>(null);
+  const uploadDialogRef = useRef<HTMLDialogElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const dialog = uploadDialogRef.current;
+
+    if (!dialog) {
+      return;
+    }
+
+    if (isUploadDialogOpen && !dialog.open) {
+      dialog.showModal();
+    } else if (!isUploadDialogOpen && dialog.open) {
+      dialog.close();
+    }
+  }, [isUploadDialogOpen]);
 
   useEffect(() => {
     const dialog = deleteDialogRef.current;
@@ -102,15 +118,32 @@ export function ReceiptDashboard() {
 
   useEffect(() => {
     async function loadUser() {
-      const response = await fetch("/api/auth/me");
+      try {
+        const response = await fetch("/api/auth/me");
 
-      if (!response.ok) return;
+        if (response.status === 401) {
+          setAuthState("signed-out");
+          return;
+        }
 
-      const body = (await response.json()) as {
-        user?: { email?: string; isAdmin?: boolean };
-      };
-      setEmail(body.user?.email ?? null);
-      setIsAdmin(body.user?.isAdmin ?? false);
+        const body = (await response.json()) as {
+          user?: { email?: string; isAdmin?: boolean };
+          error?: string;
+        };
+
+        if (!response.ok || !body.user) {
+          throw new Error(body.error ?? "Could not verify your session.");
+        }
+
+        setEmail(body.user.email ?? null);
+        setIsAdmin(body.user.isAdmin ?? false);
+        setAuthState("signed-in");
+      } catch (caughtError) {
+        setError(
+          caughtError instanceof Error ? caughtError.message : String(caughtError),
+        );
+        setAuthState("signed-out");
+      }
     }
 
     void loadReceipts();
@@ -130,7 +163,6 @@ export function ReceiptDashboard() {
   async function handleUpload(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
-    setStatus(null);
 
     if (!file) {
       setError("Choose a receipt file first.");
@@ -159,7 +191,10 @@ export function ReceiptDashboard() {
       }
 
       setFile(null);
-      setStatus("Receipt extracted and saved.");
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
+      }
+      setIsUploadDialogOpen(false);
       await loadReceipts();
     } catch (caughtError) {
       setError(
@@ -178,6 +213,25 @@ export function ReceiptDashboard() {
     setReceipts([]);
     setEmail(null);
     setIsAdmin(false);
+  }
+
+  function openUploadDialog() {
+    setError(null);
+    setIsUploadDialogOpen(true);
+  }
+
+  function closeUploadDialog() {
+    if (isUploading) {
+      return;
+    }
+
+    setIsUploadDialogOpen(false);
+    setFile(null);
+    setIsDragging(false);
+    setError(null);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
   }
 
   function beginEditing(receipt: Receipt) {
@@ -293,14 +347,6 @@ export function ReceiptDashboard() {
     }
   }
 
-  if (authState === "checking") {
-    return (
-      <main className="shell">
-        <p className="meta">Checking session</p>
-      </main>
-    );
-  }
-
   if (authState === "signed-out") {
     return (
       <main className="auth-shell">
@@ -349,74 +395,34 @@ export function ReceiptDashboard() {
       </header>
 
       <div className="workspace">
-        <form className="panel upload-panel" onSubmit={handleUpload}>
-          <div>
-            <h2>Add a receipt</h2>
-            <p className="panel-copy">
-              Claude reads the merchant, date, and total from the file you
-              upload.
-            </p>
-          </div>
-
-          <div className="dropzone-group">
-            <label
-              className="dropzone"
-              data-dragging={isDragging}
-              onDragOver={(event) => {
-                event.preventDefault();
-                setIsDragging(true);
-              }}
-              onDragLeave={() => setIsDragging(false)}
-              onDrop={handleDrop}
-            >
-              <input
-                type="file"
-                accept="image/jpeg,image/png,image/webp,application/pdf"
-                onChange={handleFileChange}
-              />
-              <p className="dropzone-headline">
-                {file ? "Ready to extract" : "Drop a receipt here"}
-              </p>
-              {file ? (
-                <p className="dropzone-file">{file.name}</p>
-              ) : (
-                <p className="panel-copy">or click to browse</p>
-              )}
-            </label>
-            <p className="meta">JPEG · PNG · WebP · PDF · 10 MB max</p>
-          </div>
-
-          {error ? (
-            <p className="form-error" role="alert">
-              {error}
-            </p>
-          ) : null}
-          {status ? (
-            <p className="form-status" role="status">
-              {status}
-            </p>
-          ) : null}
-
-          <button
-            className="primary-button"
-            type="submit"
-            disabled={isUploading}
-          >
-            {isUploading ? "Extracting..." : "Extract receipt"}
-          </button>
-        </form>
-
         <section className="panel table-panel" aria-label="Saved receipts">
           <div className="table-heading">
             <h2>Saved receipts</h2>
-            <button
-              className="secondary-button"
-              type="button"
-              onClick={loadReceipts}
-            >
-              Refresh
-            </button>
+            <div className="table-heading-actions">
+              <button
+                className="primary-button icon-button"
+                type="button"
+                onClick={openUploadDialog}
+                aria-label="Add a receipt"
+                title="Add a receipt"
+              >
+                <Plus aria-hidden="true" size={18} />
+              </button>
+              <button
+                className="secondary-button"
+                type="button"
+                onClick={loadReceipts}
+              >
+                Refresh
+              </button>
+            </div>
           </div>
+
+          {error && !isUploadDialogOpen ? (
+            <p className="form-error table-feedback" role="alert">
+              {error}
+            </p>
+          ) : null}
 
           {editError ? (
             <p className="form-error table-feedback" role="alert">
@@ -617,6 +623,85 @@ export function ReceiptDashboard() {
 
         {isAdmin ? <AllowedEmailsPanel adminEmail={email} /> : null}
       </div>
+
+      <dialog
+        className="modal"
+        ref={uploadDialogRef}
+        aria-labelledby="upload-receipt-title"
+        onClose={closeUploadDialog}
+        onCancel={(event) => {
+          if (isUploading) {
+            event.preventDefault();
+          }
+        }}
+        onClick={(event) => {
+          if (event.target === uploadDialogRef.current) {
+            closeUploadDialog();
+          }
+        }}
+      >
+        <form
+          className="modal-card upload-panel upload-modal-card"
+          onSubmit={handleUpload}
+          onClick={(event) => event.stopPropagation()}
+        >
+          <div>
+            <h3 id="upload-receipt-title">Add a receipt</h3>
+            <p className="modal-copy">
+              Upload a receipt and Claude will extract the merchant, date, and total.
+            </p>
+          </div>
+
+          <div className="dropzone-group">
+            <label
+              className="dropzone"
+              data-dragging={isDragging}
+              onDragOver={(event) => {
+                event.preventDefault();
+                setIsDragging(true);
+              }}
+              onDragLeave={() => setIsDragging(false)}
+              onDrop={handleDrop}
+            >
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp,application/pdf"
+                disabled={isUploading}
+                onChange={handleFileChange}
+              />
+              <p className="dropzone-headline">
+                {file ? "Ready to extract" : "Drop a receipt here"}
+              </p>
+              {file ? (
+                <p className="dropzone-file">{file.name}</p>
+              ) : (
+                <p className="panel-copy">or click to browse</p>
+              )}
+            </label>
+            <p className="meta">JPEG · PNG · WebP · PDF · 10 MB max</p>
+          </div>
+
+          {error ? (
+            <p className="form-error" role="alert">
+              {error}
+            </p>
+          ) : null}
+          <div className="modal-actions">
+            <button
+              className="secondary-button"
+              type="button"
+              disabled={isUploading}
+              onClick={closeUploadDialog}
+            >
+              Cancel
+            </button>
+            <button className="primary-button" type="submit" disabled={isUploading}>
+              {isUploading ? "Extracting..." : "Extract receipt"}
+            </button>
+          </div>
+        </form>
+      </dialog>
 
       <dialog
         className="modal"

@@ -339,7 +339,7 @@ input[type="number"]:focus {
   align-items: start;
   display: grid;
   gap: 20px;
-  grid-template-columns: 320px 1fr;
+  grid-template-columns: 1fr;
   padding-top: 24px;
 }
 
@@ -434,6 +434,16 @@ input[type="number"]:focus {
   gap: 16px;
   justify-content: space-between;
   padding: 0 22px 16px;
+}
+
+.table-heading-actions {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+}
+
+.table-heading-actions .icon-button {
+  width: 38px;
 }
 
 .table-totals {
@@ -697,6 +707,11 @@ tbody tr:hover td {
   gap: 14px;
   max-width: min(420px, calc(100vw - 32px));
   padding: 24px;
+}
+
+.modal-card.upload-modal-card {
+  max-width: min(480px, calc(100vw - 32px));
+  width: 480px;
 }
 
 .modal-card h3 {
