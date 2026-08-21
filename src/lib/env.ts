@@ -45,3 +45,11 @@ export function isAdminEmail(email: string | null | undefined): boolean {
 
   return normalizeEmail(email) === getAdminEmail();
 }
+
+export function getReceiptBucketName(): string {
+  return (
+    process.env.SUPABASE_RECEIPT_BUCKET ??
+    process.env.SUPABASE_RECEIPTS_BUCKET ??
+    "receipt-images"
+  );
+}

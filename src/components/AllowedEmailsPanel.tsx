@@ -110,7 +110,7 @@ export function AllowedEmailsPanel({ adminEmail }: { adminEmail: string | null }
 
       setStatus(
         body.deletedAccount
-          ? `${entry.email} was removed and its account deleted.`
+          ? `${entry.email}, its account, and its receipts were deleted.`
           : `${entry.email} can no longer sign up.`,
       );
       await loadEmails();
@@ -131,7 +131,7 @@ export function AllowedEmailsPanel({ adminEmail }: { adminEmail: string | null }
       </div>
       <p className="panel-copy">
         Only these addresses can create an account. Removing one also deletes the account it
-        created, if there is one.
+        created and all of that account&apos;s receipts, if there is one.
       </p>
 
       <form className="inline-form" onSubmit={handleAdd}>
@@ -225,7 +225,8 @@ export function AllowedEmailsPanel({ adminEmail }: { adminEmail: string | null }
           <h3 id="remove-email-title">Remove this address?</h3>
           <p className="modal-copy">
             <strong>{confirming?.email}</strong> will no longer be able to sign up. If an account
-            already exists for it, that account is deleted and cannot be recovered.
+            already exists for it, that account, its receipts, and its uploaded files are
+            permanently deleted.
           </p>
           <div className="modal-actions">
             <button

@@ -40,7 +40,7 @@ The port is not read from the environment — it comes from the `-p 3456` flag i
 `src/instrumentation.ts` runs `ensureBootstrapped()` before the server accepts traffic. It:
 
 1. Verifies the required environment variables. A missing one — `ADMIN_EMAIL` included — logs the reason and exits with code 1.
-2. Checks that `allowed_emails` and `receipts` exist. If either is missing and `SUPABASE_DB_URL` is set, it applies the schema over a direct Postgres connection. Without `SUPABASE_DB_URL` it exits and tells you to run `schema.sql` by hand.
+2. Checks that `allowed_emails` and `receipts` exist. When `SUPABASE_DB_URL` is set, it also applies the idempotent schema so receipt ownership constraints, indexes, and RLS stay current. If a table is missing without `SUPABASE_DB_URL`, it exits and tells you to run `schema.sql` by hand.
 3. Creates the `ADMIN_EMAIL` account in Supabase Auth if it does not exist, and adds that address to `allowed_emails`.
 
 `ADMIN_PASSWORD` is optional and defaults to `medical_track`. It is reapplied to the admin account on every start, so `.env` stays authoritative and a restart always restores access.
@@ -57,7 +57,9 @@ The dashboard shows the signed-in address in the top bar, with an `admin` badge 
 
 ### Removing an address
 
-Removing an address stops future sign-ups **and deletes the Supabase Auth account for it**, so that person cannot sign back in. Receipts they uploaded are kept — receipts are shared, not owned per user. Because this cannot be undone, the Remove button opens a confirmation modal naming the address, and nothing is sent to the server until the admin accepts.
+Removing an address stops future sign-ups and permanently deletes the Supabase Auth account, its receipts, and its uploaded receipt files. Because this cannot be undone, the Remove button opens a confirmation modal naming the address, and nothing is sent to the server until the admin accepts.
+
+Receipts belong to the account that uploaded them. Each dashboard account can list and edit only its own receipts, including the admin account.
 
 Passwords are checked by Supabase Auth. A successful sign-in sets an HttpOnly, SameSite=Lax cookie signed with HMAC-SHA256 that is valid for 7 days; `POST /api/auth/logout` clears it. The signing key comes from `SESSION_SECRET`, defaulting to a key derived from `SUPABASE_SERVICE_ROLE_KEY`.
 
@@ -71,10 +73,13 @@ Passwords are checked by Supabase Auth. A successful sign-in sets an HttpOnly, S
 | `GET /api/auth/me` | session | Current user and admin flag |
 | `GET /api/receipts` | session | 50 most recent receipts |
 | `POST /api/receipts` | session | Upload and extract a receipt |
+| `PATCH /api/receipts/:id` | session | Edit an owned receipt |
+| `DELETE /api/receipts/:id` | session | Delete an owned receipt and file |
+| `GET /api/receipts/:id/download` | session | Download an owned receipt file |
 | `GET /api/allowed-emails` | admin | List the allow list |
 | `POST /api/allowed-emails` | admin | Add an address |
 | `DELETE /api/allowed-emails/:id` | admin | Remove an address and delete its account |
-| `POST /webhooks/receipt` | `x-webhook-secret` | Upload and extract a receipt |
+| `POST /webhooks/receipt` | webhook secret + bearer token | Upload for an Auth user |
 
 Uploads accept JPEG, PNG, WebP, and PDF up to 10 MB, in the multipart field `receipt`.
 
@@ -126,6 +131,7 @@ and less reliable than using an API key.
 ```bash
 curl -X POST http://localhost:3456/webhooks/receipt \
   -H "x-webhook-secret: replace-with-a-long-random-secret" \
+  -H "Authorization: Bearer replace-with-a-supabase-user-access-token" \
   -F "receipt=@./receipt.jpg"
 ```
 

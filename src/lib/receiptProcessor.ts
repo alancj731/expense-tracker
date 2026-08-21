@@ -4,12 +4,10 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { z } from "zod";
+import { getReceiptBucketName } from "./env";
 import { supabaseAdmin } from "./supabaseAdmin";
 
-const BUCKET =
-  process.env.SUPABASE_RECEIPT_BUCKET ??
-  process.env.SUPABASE_RECEIPTS_BUCKET ??
-  "receipt-images";
+const BUCKET = getReceiptBucketName();
 const CLAUDE_EXECUTABLE = process.env.CLAUDE_EXECUTABLE ?? "claude";
 
 const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024;
@@ -252,7 +250,7 @@ function assertValidUpload(file: File): void {
   }
 }
 
-export async function processReceiptUpload(file: File) {
+export async function processReceiptUpload(file: File, uid: string) {
   let uploadedPath: string | null = null;
   let tempPath: string | undefined;
 
@@ -265,6 +263,7 @@ export async function processReceiptUpload(file: File) {
 
     uploadedPath = [
       "receipts",
+      uid,
       currentDate.getUTCFullYear(),
       String(currentDate.getUTCMonth() + 1).padStart(2, "0"),
       `${id}${extension}`,
@@ -297,6 +296,7 @@ export async function processReceiptUpload(file: File) {
         : null;
 
     const insertPayload = {
+      uid,
       image_path: uploadedPath,
       merchant_name: extracted.merchant_name,
       receipt_date: receiptDate,
@@ -306,7 +306,7 @@ export async function processReceiptUpload(file: File) {
     const { data: savedReceipt, error: insertError } = await supabaseAdmin
       .from("receipts")
       .insert(insertPayload)
-      .select()
+      .select("id,image_path,merchant_name,receipt_date,total_amount,created_at")
       .single();
 
     if (insertError) {

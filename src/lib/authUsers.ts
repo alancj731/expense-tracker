@@ -29,19 +29,10 @@ export async function findUserByEmail(email: string): Promise<User | null> {
   return null;
 }
 
-// Returns false when there was no account to delete.
-export async function deleteUserByEmail(email: string): Promise<boolean> {
-  const user = await findUserByEmail(email);
-
-  if (!user) {
-    return false;
-  }
-
-  const { error } = await supabaseAdmin.auth.admin.deleteUser(user.id);
+export async function deleteUserById(userId: string): Promise<void> {
+  const { error } = await supabaseAdmin.auth.admin.deleteUser(userId);
 
   if (error) {
     throw error;
   }
-
-  return true;
 }

@@ -1,5 +1,5 @@
 import { isAdminEmail } from "./env";
-import { readSessionCookie, verifyWebhookSecret } from "./session";
+import { readSessionCookie } from "./session";
 
 export type SessionUser = {
   userId: string;
@@ -16,12 +16,6 @@ export function getSessionUser(request: Request): SessionUser {
       email: session.email,
       isAdmin: isAdminEmail(session.email),
     };
-  }
-
-  // Machine callers (scripts, automations) authenticate with the webhook secret
-  // instead of a browser session cookie.
-  if (verifyWebhookSecret(request)) {
-    return { userId: "webhook", email: "webhook", isAdmin: false };
   }
 
   throw new Response(JSON.stringify({ error: "Not signed in." }), {

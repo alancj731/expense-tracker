@@ -10,17 +10,50 @@ const SCHEMA_STATEMENTS = [
      id uuid primary key default gen_random_uuid(),
      email text not null unique,
      created_at timestamptz not null default now()
-   )`,
+  )`,
   `create table if not exists public.receipts (
      id uuid primary key default gen_random_uuid(),
+     uid uuid,
      image_path text not null,
      merchant_name text,
      receipt_date date,
      total_amount numeric(12, 2),
      created_at timestamptz not null default now()
    )`,
-  `create index if not exists receipts_created_at_idx
-     on public.receipts (created_at desc)`,
+  `alter table public.receipts add column if not exists uid uuid`,
+  `do $$
+   begin
+     if not exists (
+       select 1 from pg_constraint
+       where conrelid = 'public.receipts'::regclass
+         and contype = 'f'
+         and pg_get_constraintdef(oid) like 'FOREIGN KEY (uid) REFERENCES auth.users(id)%'
+     ) then
+       alter table public.receipts
+         add constraint receipts_uid_fkey foreign key (uid) references auth.users(id);
+     end if;
+   end
+   $$`,
+  `create index if not exists receipts_uid_created_at_idx
+     on public.receipts (uid, created_at desc)`,
+  `alter table public.receipts enable row level security`,
+  `do $$
+   begin
+     if not exists (
+       select 1 from pg_policies
+       where schemaname = 'public'
+         and tablename = 'receipts'
+         and policyname = 'Users can manage their own receipts'
+     ) then
+       create policy "Users can manage their own receipts"
+         on public.receipts
+         for all
+         to authenticated
+         using (uid = auth.uid())
+         with check (uid = auth.uid());
+     end if;
+   end
+   $$`,
   // PostgREST caches the schema, so a freshly created table is invisible to the
   // REST API until it reloads.
   `notify pgrst, 'reload schema'`,
@@ -72,12 +105,11 @@ function isMissingTableError(error: { code?: string; message?: string }): boolea
 
 async function ensureTables(): Promise<void> {
   const missing = await missingTables();
+  const databaseUrl = process.env.SUPABASE_DB_URL;
 
-  if (missing.length === 0) {
+  if (missing.length === 0 && !databaseUrl) {
     return;
   }
-
-  const databaseUrl = process.env.SUPABASE_DB_URL;
 
   if (!databaseUrl) {
     throw new Error(
@@ -87,7 +119,9 @@ async function ensureTables(): Promise<void> {
     );
   }
 
-  console.log(`[bootstrap] creating missing table(s): ${missing.join(", ")}`);
+  if (missing.length > 0) {
+    console.log(`[bootstrap] creating missing table(s): ${missing.join(", ")}`);
+  }
 
   // Imported lazily so the driver only loads when DDL actually has to run.
   const { default: postgres } = await import("postgres");
@@ -106,6 +140,8 @@ async function ensureTables(): Promise<void> {
     await sql.end({ timeout: 5 });
   }
 
+  // The statements also apply idempotent column, constraint, index, and policy
+  // updates to existing tables whenever direct database access is configured.
   // The reload notification is asynchronous, so give PostgREST a moment before
   // the first REST query hits a stale cache.
   await new Promise((resolve) => setTimeout(resolve, 1000));

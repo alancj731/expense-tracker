@@ -7,10 +7,11 @@ export const maxDuration = 90;
 
 export async function GET(request: Request) {
   try {
-    getSessionUser(request);
+    const user = getSessionUser(request);
     const { data, error } = await supabaseAdmin
       .from("receipts")
       .select("id,image_path,merchant_name,receipt_date,total_amount,created_at")
+      .eq("uid", user.userId)
       .order("created_at", { ascending: false })
       .limit(50);
 
@@ -29,7 +30,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    getSessionUser(request);
+    const user = getSessionUser(request);
     const formData = await request.formData();
     const receipt = formData.get("receipt");
 
@@ -40,7 +41,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const result = await processReceiptUpload(receipt);
+    const result = await processReceiptUpload(receipt, user.userId);
 
     return Response.json(result, { status: result.success ? 201 : 500 });
   } catch (error) {

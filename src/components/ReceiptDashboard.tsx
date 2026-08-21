@@ -1,8 +1,9 @@
 "use client";
 
-import { ChangeEvent, DragEvent, FormEvent, useEffect, useState } from "react";
+import { ChangeEvent, DragEvent, FormEvent, useEffect, useRef, useState } from "react";
 import { AllowedEmailsPanel } from "@/components/AllowedEmailsPanel";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { Download, Trash2 } from "lucide-react";
 
 type Receipt = {
   id: string;
@@ -11,6 +12,12 @@ type Receipt = {
   receipt_date: string | null;
   total_amount: number | string | null;
   created_at: string;
+};
+
+type ReceiptDraft = {
+  merchant_name: string;
+  receipt_date: string;
+  total_amount: string;
 };
 
 type AuthState = "checking" | "signed-out" | "signed-in";
@@ -38,6 +45,27 @@ export function ReceiptDashboard() {
   const [authState, setAuthState] = useState<AuthState>("checking");
   const [isLoading, setIsLoading] = useState(true);
   const [isUploading, setIsUploading] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editDraft, setEditDraft] = useState<ReceiptDraft | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<Receipt | null>(null);
+  const [editError, setEditError] = useState<string | null>(null);
+  const deleteDialogRef = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const dialog = deleteDialogRef.current;
+
+    if (!dialog) {
+      return;
+    }
+
+    if (pendingDelete && !dialog.open) {
+      dialog.showModal();
+    } else if (!pendingDelete && dialog.open) {
+      dialog.close();
+    }
+  }, [pendingDelete]);
 
   async function loadReceipts() {
     setError(null);
@@ -150,6 +178,119 @@ export function ReceiptDashboard() {
     setReceipts([]);
     setEmail(null);
     setIsAdmin(false);
+  }
+
+  function beginEditing(receipt: Receipt) {
+    setEditingId(receipt.id);
+    setEditDraft({
+      merchant_name: receipt.merchant_name ?? "",
+      receipt_date: receipt.receipt_date ?? "",
+      total_amount:
+        receipt.total_amount === null ? "" : String(receipt.total_amount),
+    });
+    setEditError(null);
+  }
+
+  function cancelEditing() {
+    setEditingId(null);
+    setEditDraft(null);
+    setEditError(null);
+  }
+
+  async function saveReceipt(receiptId: string) {
+    if (!editDraft) {
+      return;
+    }
+
+    const parsedAmount =
+      editDraft.total_amount.trim() === ""
+        ? null
+        : Number(editDraft.total_amount);
+
+    if (parsedAmount !== null && !Number.isFinite(parsedAmount)) {
+      setEditError("Enter a valid total amount.");
+      return;
+    }
+
+    setIsSaving(true);
+    setEditError(null);
+
+    try {
+      const response = await fetch(`/api/receipts/${receiptId}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          merchant_name: editDraft.merchant_name,
+          receipt_date: editDraft.receipt_date || null,
+          total_amount: parsedAmount,
+        }),
+      });
+      const body = (await response.json()) as {
+        receipt?: Receipt;
+        error?: string;
+      };
+
+      if (response.status === 401) {
+        setAuthState("signed-out");
+        return;
+      }
+
+      if (!response.ok || !body.receipt) {
+        throw new Error(body.error ?? "Could not update the receipt.");
+      }
+
+      setReceipts((current) =>
+        current.map((receipt) =>
+          receipt.id === receiptId ? body.receipt! : receipt,
+        ),
+      );
+      setEditingId(null);
+      setEditDraft(null);
+    } catch (caughtError) {
+      setEditError(
+        caughtError instanceof Error ? caughtError.message : String(caughtError),
+      );
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  async function confirmDeleteReceipt() {
+    const receipt = pendingDelete;
+    setPendingDelete(null);
+
+    if (!receipt) {
+      return;
+    }
+
+    setDeletingId(receipt.id);
+    setEditError(null);
+
+    try {
+      const response = await fetch(`/api/receipts/${receipt.id}`, {
+        method: "DELETE",
+      });
+      const body = (await response.json()) as { error?: string };
+
+      if (response.status === 401) {
+        setAuthState("signed-out");
+        return;
+      }
+
+      if (!response.ok) {
+        throw new Error(body.error ?? "Could not delete the receipt.");
+      }
+
+      setReceipts((current) =>
+        current.filter((currentReceipt) => currentReceipt.id !== receipt.id),
+      );
+    } catch (caughtError) {
+      setEditError(
+        caughtError instanceof Error ? caughtError.message : String(caughtError),
+      );
+    } finally {
+      setDeletingId(null);
+    }
   }
 
   if (authState === "checking") {
@@ -277,6 +418,12 @@ export function ReceiptDashboard() {
             </button>
           </div>
 
+          {editError ? (
+            <p className="form-error table-feedback" role="alert">
+              {editError}
+            </p>
+          ) : null}
+
           {isLoading ? (
             <>
               <p className="table-loading">Loading receipts</p>
@@ -302,27 +449,152 @@ export function ReceiptDashboard() {
                       <th className="col-amount" scope="col">
                         Saved
                       </th>
+                      <th className="col-amount" scope="col">
+                        <span className="visually-hidden">Actions</span>
+                      </th>
                     </tr>
                   </thead>
                   <tbody>
-                    {receipts.map((receipt) => (
-                      <tr key={receipt.id}>
-                        <td>{receipt.merchant_name ?? "Unknown merchant"}</td>
-                        <td className="num cell-muted">
-                          {receipt.receipt_date ?? "—"}
-                        </td>
-                        <td className="num col-amount">
-                          {receipt.total_amount === null
-                            ? "—"
-                            : currency.format(Number(receipt.total_amount))}
-                        </td>
-                        <td className="num col-amount cell-muted">
-                          {new Date(receipt.created_at).toLocaleDateString(
-                            "en-CA",
-                          )}
-                        </td>
-                      </tr>
-                    ))}
+                    {receipts.map((receipt) => {
+                      const isEditing =
+                        editingId === receipt.id && editDraft !== null;
+
+                      return (
+                        <tr key={receipt.id}>
+                          <td>
+                            {isEditing ? (
+                              <input
+                                className="receipt-edit-input"
+                                type="text"
+                                aria-label="Merchant name"
+                                value={editDraft.merchant_name}
+                                disabled={isSaving}
+                                onChange={(event) =>
+                                  setEditDraft({
+                                    ...editDraft,
+                                    merchant_name: event.target.value,
+                                  })
+                                }
+                              />
+                            ) : (
+                              receipt.merchant_name ?? "Unknown merchant"
+                            )}
+                          </td>
+                          <td className="num cell-muted">
+                            {isEditing ? (
+                              <input
+                                className="receipt-edit-input num"
+                                type="date"
+                                aria-label="Receipt date"
+                                value={editDraft.receipt_date}
+                                disabled={isSaving}
+                                onChange={(event) =>
+                                  setEditDraft({
+                                    ...editDraft,
+                                    receipt_date: event.target.value,
+                                  })
+                                }
+                              />
+                            ) : (
+                              receipt.receipt_date ?? "—"
+                            )}
+                          </td>
+                          <td className="num col-amount">
+                            {isEditing ? (
+                              <input
+                                className="receipt-edit-input receipt-amount-input num"
+                                type="number"
+                                aria-label="Total amount"
+                                min="0"
+                                max="9999999999.99"
+                                step="0.01"
+                                value={editDraft.total_amount}
+                                disabled={isSaving}
+                                onChange={(event) =>
+                                  setEditDraft({
+                                    ...editDraft,
+                                    total_amount: event.target.value,
+                                  })
+                                }
+                              />
+                            ) : receipt.total_amount === null ? (
+                              "—"
+                            ) : (
+                              currency.format(Number(receipt.total_amount))
+                            )}
+                          </td>
+                          <td className="num col-amount cell-muted">
+                            {new Date(receipt.created_at).toLocaleDateString(
+                              "en-CA",
+                            )}
+                          </td>
+                          <td className="col-amount">
+                            {isEditing ? (
+                              <div className="row-actions">
+                                <button
+                                  className="primary-button compact-button"
+                                  type="button"
+                                  disabled={isSaving}
+                                  onClick={() => void saveReceipt(receipt.id)}
+                                >
+                                  {isSaving ? "Saving..." : "Save"}
+                                </button>
+                                <button
+                                  className="secondary-button compact-button"
+                                  type="button"
+                                  disabled={isSaving}
+                                  onClick={cancelEditing}
+                                >
+                                  Cancel
+                                </button>
+                              </div>
+                            ) : (
+                              <div className="row-actions">
+                                <button
+                                  className="secondary-button compact-button"
+                                  type="button"
+                                  disabled={editingId !== null || deletingId !== null}
+                                  onClick={() => beginEditing(receipt)}
+                                >
+                                  Edit
+                                </button>
+                                <button
+                                  className="secondary-button compact-button icon-button download-button"
+                                  type="button"
+                                  disabled={editingId !== null || deletingId !== null}
+                                  onClick={() =>
+                                    window.location.assign(
+                                      `/api/receipts/${receipt.id}/download`,
+                                    )
+                                  }
+                                  aria-label="Download receipt image"
+                                  title="Download receipt image"
+                                >
+                                  <Download aria-hidden="true" size={16} />
+                                </button>
+                                <button
+                                  className="danger-button compact-button icon-button"
+                                  type="button"
+                                  disabled={editingId !== null || deletingId !== null}
+                                  onClick={() => {
+                                    setEditError(null);
+                                    setPendingDelete(receipt);
+                                  }}
+                                  aria-label={
+                                    deletingId === receipt.id
+                                      ? "Deleting receipt"
+                                      : "Delete receipt"
+                                  }
+                                  title="Delete receipt"
+                                >
+                                  <Trash2 aria-hidden="true" size={16} />
+                                </button>
+                              </div>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -345,6 +617,55 @@ export function ReceiptDashboard() {
 
         {isAdmin ? <AllowedEmailsPanel adminEmail={email} /> : null}
       </div>
+
+      <dialog
+        className="modal"
+        ref={deleteDialogRef}
+        aria-labelledby="delete-receipt-title"
+        aria-describedby="delete-receipt-description"
+        onClose={() => setPendingDelete(null)}
+        onClick={(event) => {
+          if (event.target === deleteDialogRef.current) {
+            setPendingDelete(null);
+          }
+        }}
+      >
+        <div className="modal-card" onClick={(event) => event.stopPropagation()}>
+          <div>
+            <h3 id="delete-receipt-title">Delete receipt?</h3>
+            <p className="modal-copy" id="delete-receipt-description">
+              This permanently removes the receipt record and its uploaded file. This action
+              cannot be undone.
+            </p>
+          </div>
+          <div className="delete-receipt-summary">
+            <strong>{pendingDelete?.merchant_name ?? "Unknown merchant"}</strong>
+            <span className="num">
+              {pendingDelete?.receipt_date ?? "No date"}
+              {pendingDelete?.total_amount === null || pendingDelete?.total_amount === undefined
+                ? " · No total"
+                : ` · ${currency.format(Number(pendingDelete.total_amount))}`}
+            </span>
+          </div>
+          <div className="modal-actions">
+            <button
+              className="secondary-button"
+              type="button"
+              autoFocus
+              onClick={() => setPendingDelete(null)}
+            >
+              Cancel
+            </button>
+            <button
+              className="danger-button"
+              type="button"
+              onClick={() => void confirmDeleteReceipt()}
+            >
+              Delete receipt
+            </button>
+          </div>
+        </div>
+      </dialog>
     </main>
   );
 }
